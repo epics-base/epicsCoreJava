@@ -44,7 +44,7 @@ public abstract class VBoolean extends Scalar implements DescriptionProvider {
      */
     @Deprecated
     public static VBoolean of(final Boolean value, final Alarm alarm, final Time time) {
-        return new IVBoolean(value, alarm, time, null);
+        return new IVBoolean(value, alarm, time, Optional.empty());
     }
 
     @Override
