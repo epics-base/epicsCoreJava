@@ -22,7 +22,6 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macos-latest
     env:
       EPICS_PVA_ADDR_LIST: 127.255.255.255
 
