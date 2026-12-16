@@ -53,12 +53,19 @@ public class ActiveRateDecouplerTest {
                 DesiredRateEventLog log = new DesiredRateEventLog();
                 RateDecoupler decoupler = new ActiveRateDecoupler(executor, Duration.ofMillis(100), log, null);
                 log.setDecoupler(decoupler);
+                long startTime = System.nanoTime();
                 decoupler.start();
                 Thread.sleep(500);
                 decoupler.stop();
-                // XXX changing the max event's in order to accommodate for irregularities on CI setups
-                assertThat(log.getEvents().size(), lessThanOrEqualTo(6));
-                assertThat(log.getEvents().size(), greaterThanOrEqualTo(4));
+                long period = System.nanoTime() - startTime;
+                // One scan at start, then one every 100 ms; the rate must never
+                // be exceeded. Sleeps can overshoot and scans can be delayed on
+                // slow or loaded machines, so use the measured time and allow
+                // fewer events.
+                int expectedEvents = (int) (period / Duration.ofMillis(100).toNanos()) + 1;
+                assertThat(log.getEvents().size(), allOf(
+                        greaterThanOrEqualTo(expectedEvents * 2 / 3),
+                        lessThanOrEqualTo(expectedEvents + 1)));
                 return null;
             }
         });

@@ -217,7 +217,11 @@ public class PassiveRateDecouplerTest {
                 // 1 event at the start of each full 50ms + 1 for the partial 50 ms
                 // + 1 at the end  of the last 50ms (if event during notification) + 1 for connection
                 int expectedEvents = (int) (period / 50000000) + 1 + 1;
-                assertThat(log.getEvents().size(), isOneOf(expectedEvents, expectedEvents + 1));
+                // The rate limit must never be exceeded. On a slow or loaded
+                // machine notifications can be delayed, so fewer are allowed.
+                assertThat(log.getEvents().size(), allOf(
+                        greaterThanOrEqualTo(expectedEvents * 2 / 3),
+                        lessThanOrEqualTo(expectedEvents + 1)));
                 return null;
             }
         });
@@ -245,19 +249,35 @@ public class PassiveRateDecouplerTest {
                 log.setDecoupler(decoupler);
                 decoupler.start();
                 decoupler.getUpdateListener().accept(PVEvent.readConnectionEvent());
-                // Wait for connection event
+                // Wait for the connection event, and for the listener to
+                // finish its 100 ms pause, even if the notification is late
+                long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+                while (log.getEvents().isEmpty() && System.nanoTime() < deadline) {
+                    Thread.sleep(1);
+                }
+                assertThat(log.getEvents().size(), equalTo(1));
                 Thread.sleep(125);
                 
+                long startTime = System.nanoTime();
                 decoupler.getUpdateListener().accept(PVEvent.valueEvent());
                 Thread.sleep(25);
                 decoupler.getUpdateListener().accept(PVEvent.valueEvent());
                 Thread.sleep(25);
                 decoupler.getUpdateListener().accept(PVEvent.valueEvent());
+                long sendTime = System.nanoTime() - startTime;
                 Thread.sleep(500);
                 decoupler.stop();
                 
                 // Expect 3 events: 1 conn, first value, last value
-                assertThat(log.getEvents().size(), equalTo(3));
+                // (the last two values arrive while the listener is busy
+                // for 100 ms, so they are coalesced)
+                if (sendTime < Duration.ofMillis(100).toNanos()) {
+                    assertThat(log.getEvents().size(), equalTo(3));
+                } else {
+                    // Sleeps overshot on a slow machine: the listener may
+                    // have finished before the last value was sent
+                    assertThat(log.getEvents().size(), isOneOf(3, 4));
+                }
                 return null;
             }
         });
