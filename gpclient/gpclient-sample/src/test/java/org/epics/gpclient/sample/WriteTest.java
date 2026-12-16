@@ -33,8 +33,8 @@ public class WriteTest extends BlackBoxTestBase {
         PV<VType, Object> pv = gpClient.readAndWrite("none://nothing")
                 .addListener(recorder)
                 .start();
-        recorder.dontExpect(500, anEventOfType(READ_CONNECTION));
-        recorder.wait(1000, anEventOfType(EXCEPTION));
+        recorder.dontExpect(500, anyEventOfType(READ_CONNECTION));
+        recorder.wait(1000, anyEventOfType(EXCEPTION));
         assertThat(pv.isWriteConnected(), equalTo(false));
     }
 
@@ -95,10 +95,10 @@ public class WriteTest extends BlackBoxTestBase {
                 .addListener(recorder)
                 .start();
         assertThat(pv.isWriteConnected(), equalTo(false));
-        recorder.wait(1000, anEventOfType(WRITE_CONNECTION));
+        recorder.wait(1000, anyEventOfType(WRITE_CONNECTION));
         assertThat(pv.getValue(), equalTo(null));
         pv.writeAndWait("Value");
-        recorder.wait(1000, anEventOfType(VALUE));
+        recorder.wait(1000, anyEventOfType(VALUE));
         assertThat(pv.getValue(), instanceOf(VString.class));
         assertThat(((VString) pv.getValue()).getValue(), equalTo("Value"));
     }
@@ -110,11 +110,11 @@ public class WriteTest extends BlackBoxTestBase {
                 .addListener(recorder)
                 .start();
         assertThat(pv.isWriteConnected(), equalTo(false));
-        recorder.wait(1000, anEventOfType(WRITE_CONNECTION));
+        recorder.wait(1000, anyEventOfType(WRITE_CONNECTION));
         assertThat(pv.getValue(), equalTo(null));
         pv.write("Value");
-        recorder.wait(1000, anEventOfType(VALUE));
-        recorder.wait(1000, anEventOfType(WRITE_SUCCEEDED));
+        recorder.wait(1000, anyEventOfType(VALUE));
+        recorder.wait(1000, anyEventOfType(WRITE_SUCCEEDED));
         assertThat(pv.getValue(), instanceOf(VString.class));
         assertThat(((VString) pv.getValue()).getValue(), equalTo("Value"));
     }
@@ -126,7 +126,7 @@ public class WriteTest extends BlackBoxTestBase {
                 .addListener(recorder)
                 .start();
         assertThat(pv.isWriteConnected(), equalTo(false));
-        recorder.wait(1000, anEventOfType(WRITE_CONNECTION));
+        recorder.wait(1000, anyEventOfType(WRITE_CONNECTION));
         assertThat(pv.getValue(), equalTo(null));
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<PVEvent> pvEvent = new AtomicReference<>();
@@ -135,9 +135,9 @@ public class WriteTest extends BlackBoxTestBase {
             latch.countDown();
         });
         awaitTimeout(latch, Duration.ofMillis(1000));
-        recorder.wait(1000, anEventOfType(VALUE));
+        recorder.wait(1000, anyEventOfType(VALUE));
         assertThat(pv.getValue(), instanceOf(VString.class));
         assertThat(((VString) pv.getValue()).getValue(), equalTo("Value"));
-        recorder.hasNotReceived(anEventOfType(WRITE_SUCCEEDED));
+        recorder.hasNotReceived(anyEventOfType(WRITE_SUCCEEDED));
     }
 }
