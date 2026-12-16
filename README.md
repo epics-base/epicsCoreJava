@@ -1,4 +1,4 @@
-# EPICS Core Java Libraries Supermodule
+# EPICS Core Java Libraries Supermodule [![CI](https://github.com/epics-base/epicsCoreJava/actions/workflows/ci.yml/badge.svg)](https://github.com/epics-base/epicsCoreJava/actions/workflows/ci.yml)
 
 This is a supermodule to build, test, bundle and deploy all Java/Maven modules 
 of the EPICS Core Libraries.
