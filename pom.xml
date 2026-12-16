@@ -435,6 +435,8 @@
             </activation>
             <properties>
                 <javadoc.opts>-html5</javadoc.opts>
+                <!-- Compile against the Java 8 API, so jars built on newer JDKs run on Java 8 -->
+                <maven.compiler.release>8</maven.compiler.release>
             </properties>
             <modules>
                 <module>bundleJava</module>

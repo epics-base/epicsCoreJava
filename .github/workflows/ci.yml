@@ -5,25 +5,117 @@ on:
     branches:
       - master
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR runs, but let every master build finish
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MAVEN_ARGS: --batch-mode --no-transfer-progress
 
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build (${{ matrix.os }}, Java ${{ matrix.java }})
     runs-on: ${{ matrix.os }}
+    # Hard limit; must be larger than any soft-timeout below
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         os:
           - ubuntu-latest
+        # Java 8 is not tested: the JCA dependency (org.epics:jca 2.4.13)
+        # fails at runtime on Java 8 (NoSuchMethodError ByteBuffer.flip())
+        java:
+          - "17"
+          - "21"
+        include:
+          # GitHub's macOS runners are currently unreliable: if the build
+          # exceeds soft-timeout minutes it is stopped with a warning,
+          # but does not fail the workflow. Real build/test failures still fail.
+          - os: macos-latest
+            java: "21"
+            soft-timeout: 25
+          - os: windows-latest
+            java: "21"
     env:
-      EPICS_PVA_ADDR_LIST: 127.255.255.255
+      # Only Linux delivers broadcasts on loopback: use unicast elsewhere
+      EPICS_PVA_ADDR_LIST: ${{ startsWith(matrix.os, 'ubuntu') && '127.255.255.255' || '127.0.0.1' }}
+      EPICS_PVA_AUTO_ADDR_LIST: "NO"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Build and test
+        id: build
+        shell: bash
+        env:
+          SOFT_TIMEOUT: ${{ matrix.soft-timeout }}
+          # Git Bash on Windows has no unzip, so the mvnw shell script would
+          # fetch the .tar.gz and fail the zip's checksum: use mvnw.cmd there
+          MVNW: ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
+        run: |
+          if [ -z "$SOFT_TIMEOUT" ]; then
+            exec "$MVNW" verify
+          fi
+
+          flag="$RUNNER_TEMP/build-timed-out"
+          "$MVNW" verify &
+          mvn_pid=$!
+          (
+            sleep $((SOFT_TIMEOUT * 60))
+            touch "$flag"
+            pkill -TERM -P "$mvn_pid"   # surefire forks
+            kill -TERM "$mvn_pid"
+            sleep 30
+            pkill -KILL -P "$mvn_pid"
+            kill -KILL "$mvn_pid"
+          ) 2>/dev/null &
+          watchdog=$!
+
+          rc=0
+          wait "$mvn_pid" || rc=$?
+          pkill -P "$watchdog" 2>/dev/null || true
+          kill "$watchdog" 2>/dev/null || true
+
+          if [ -f "$flag" ]; then
+            msg="Build did not finish within ${SOFT_TIMEOUT} minutes and was stopped. Not failing the workflow because of known ${RUNNER_OS} runner problems."
+            echo "::warning title=Build timed out (${RUNNER_OS}, Java ${{ matrix.java }})::$msg"
+            echo "### :warning: Build timed out (${RUNNER_OS}, Java ${{ matrix.java }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "timed-out=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$rc"
+
+      - name: Upload test reports
+        if: failure() || steps.build.outputs.timed-out == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: surefire-reports-${{ matrix.os }}-java${{ matrix.java }}
+          path: "**/target/surefire-reports/"
+          retention-days: 14
+          if-no-files-found: ignore
+
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository
@@ -38,5 +130,54 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Build and test
-        run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Build Javadoc
+        # The attach-javadocs execution writes <module>/target/apidocs,
+        # using documentation/<module>.html as the overview page
+        run: ./mvnw verify -DskipTests -Djacoco.skip=true
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          {
+            echo '<!DOCTYPE html>'
+            echo '<html lang="en"><head><meta charset="utf-8">'
+            echo '<title>EPICS Core Java – API documentation</title></head><body>'
+            echo '<h1>EPICS Core Java – API documentation</h1>'
+            echo "<p>Development snapshot built from <code>${GITHUB_SHA::8}</code> on $(date -u +%Y-%m-%d)."
+            echo 'Documentation of released versions is on <a href="https://javadoc.io/">javadoc.io</a>.</p>'
+            echo '<ul>'
+          } > site/index.html
+          find . -path ./site -prune -o -type d -path '*/target/apidocs' -print | sort |
+          while read -r dir; do
+            module=$(basename "$(dirname "$(dirname "$dir")")")
+            cp -r "$dir" "site/$module"
+            echo "<li><a href=\"$module/index.html\">$module</a></li>" >> site/index.html
+          done
+          echo '</ul></body></html>' >> site/index.html
+          ls site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy-docs:
+    name: Deploy documentation
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs:
+      - build
+      - docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
