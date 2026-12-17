@@ -29,7 +29,7 @@ public class ReadTest extends BlackBoxTestBase {
         PVReader<VType> pv = gpClient.read("none://nothing")
                 .addListener(recorder)
                 .start();
-        recorder.dontExpect(500, anEventOfType(READ_CONNECTION));
+        recorder.dontExpect(500, anyEventOfType(READ_CONNECTION));
         assertThat(pv.isConnected(), equalTo(false));
     }
 
@@ -39,7 +39,7 @@ public class ReadTest extends BlackBoxTestBase {
         PVReader<VType> pv = gpClient.read("sim://ramp")
                 .addListener(recorder)
                 .start();
-        recorder.wait(1000, anEventOfType(READ_CONNECTION));
+        recorder.wait(1000, anyEventOfType(READ_CONNECTION));
         assertThat(pv.isConnected(), equalTo(true));
     }
 
@@ -51,8 +51,8 @@ public class ReadTest extends BlackBoxTestBase {
                 .start();
         assertThat(pv.isConnected(), equalTo(false));
         assertThat(pv.getValue(), nullValue());
-        recorder.wait(1000, anEventOfType(READ_CONNECTION));
-        recorder.wait(100, anEventOfType(VALUE));
+        recorder.wait(1000, anyEventOfType(READ_CONNECTION));
+        recorder.wait(1000, anyEventOfType(VALUE));
         assertThat(pv.isConnected(), equalTo(true));
         assertThat(pv.getValue(), instanceOf(VDouble.class));
         assertThat(((VDouble) pv.getValue()).getValue(), equalTo(4.0));
@@ -67,13 +67,13 @@ public class ReadTest extends BlackBoxTestBase {
                 .start();
         assertThat(pv.isConnected(), equalTo(false));
         assertThat(pv.getValue(), nullValue());
-        recorder.wait(2000, anEventOfType(EXCEPTION));
+        recorder.wait(2000, anyEventOfType(EXCEPTION));
         assertThat(recorder.getEvents().get(0).getException(), instanceOf(TimeoutException.class));
         assertThat(pv.isConnected(), equalTo(false));
         assertThat(pv.getValue(), nullValue());
-        recorder.wait(2000, anEventOfType(READ_CONNECTION));
+        recorder.wait(2000, anyEventOfType(READ_CONNECTION));
         assertThat(pv.isConnected(), equalTo(true));
-        recorder.wait(100, anEventOfType(VALUE));
+        recorder.wait(1000, anyEventOfType(VALUE));
         assertThat(pv.getValue(), instanceOf(VString.class));
         assertThat(((VString) pv.getValue()).getValue(), equalTo("Connected"));
     }

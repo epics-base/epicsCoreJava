@@ -133,8 +133,10 @@ public class PVEventRecorder implements Consumer<PVEvent> {
      * @param condition the condition
      */    
     public void hasReceived(Function<List<PVEvent>, Boolean> condition) {
-        if (!condition.apply(events)) {
-            throw new AssertionError("Didn't receive " + condition);
+        synchronized(lock) {
+            if (!condition.apply(events)) {
+                throw new AssertionError("Didn't receive " + condition);
+            }
         }
     }
     
@@ -144,8 +146,10 @@ public class PVEventRecorder implements Consumer<PVEvent> {
      * @param condition the condition
      */    
     public void hasNotReceived(Function<List<PVEvent>, Boolean> condition) {
-        if (condition.apply(events)) {
-            throw new AssertionError("Received " + condition);
+        synchronized(lock) {
+            if (condition.apply(events)) {
+                throw new AssertionError("Received " + condition);
+            }
         }
     }
     
@@ -169,16 +173,21 @@ public class PVEventRecorder implements Consumer<PVEvent> {
     }
     
     /**
-     * Checks that a connection event was received.
+     * Checks that the most recent event is a connection event.
      * 
      * @return connection event condition
+     * @see #anEventOfType(PVEvent.Type)
      */
     public static Function<List<PVEvent>, Boolean> forAConnectionEvent() {
         return anEventOfType(PVEvent.Type.READ_CONNECTION);
     }
     
     /**
-     * Checks that an event of the given type was received.
+     * Checks that the most recent event is of the given type.
+     * <p>
+     * Only the last event is checked: if another event follows, the condition
+     * is no longer met. To check whether an event of the given type was
+     * received at all, use {@link #anyEventOfType(PVEvent.Type)}.
      * 
      * @param type the event type
      * @return type of event condition
@@ -188,6 +197,32 @@ public class PVEventRecorder implements Consumer<PVEvent> {
             @Override
             public Boolean apply(List<PVEvent> list) {
                 return !list.isEmpty() && list.get(list.size() - 1).getType().contains(type);
+            }
+
+            @Override
+            public String toString() {
+                return "a " + type + " event";
+            }
+        };
+    }
+
+    /**
+     * Checks that an event of the given type was received, regardless of
+     * any events that followed it.
+     * 
+     * @param type the event type
+     * @return type of event condition
+     */
+    public static Function<List<PVEvent>, Boolean> anyEventOfType(PVEvent.Type type) {
+        return new Function<List<PVEvent>, Boolean>() {
+            @Override
+            public Boolean apply(List<PVEvent> list) {
+                for (PVEvent event : list) {
+                    if (event.getType().contains(type)) {
+                        return true;
+                    }
+                }
+                return false;
             }
 
             @Override
