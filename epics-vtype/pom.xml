@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <artifactId>epics-vtype-all</artifactId>
     <name>epics-vtype</name>
-    <version>1.0.10-SNAPSHOT</version>
+    <version>1.0.10</version>
     <packaging>pom</packaging>
     <parent>
         <groupId>org.epics</groupId>
@@ -72,4 +72,8 @@
         </dependency>
     </dependencies>
     <groupId>org.epics</groupId>
+
+  <scm>
+    <tag>vtype-1.0.10</tag>
+  </scm>
 </project>
