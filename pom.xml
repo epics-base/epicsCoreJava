@@ -22,7 +22,7 @@
         <!-- Name of javadoc overview page -->
         <mainpage.name>${project.name}</mainpage.name>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <asm.version>7.0</asm.version>
+        <asm.version>9.11.1</asm.version>
     </properties>
 
     <modules>
